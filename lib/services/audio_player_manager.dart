@@ -340,7 +340,7 @@ class AudioPlayerManager {
   static const Duration _reserveInterval = Duration(seconds: 5);
   static const Duration _reserveWindow = Duration(seconds: 20);
   static const Duration _reserveDrop = Duration(seconds: 2);
-  static const Duration _reserveLow = Duration(seconds: 5);
+  static const Duration _reserveLow = Duration(seconds: 3);
 
   /// Dirección de la conexión abierta. Si la app decide pasar a la señal
   /// liviana mientras un intento ya conectaba con otra, al sonar se abre la
@@ -609,79 +609,9 @@ class AudioPlayerManager {
   }
 
   // ---------- Vuelta al servidor principal ----------
-
-  /// Cada cuánto se revisa el principal mientras suena un respaldo.
-  static const Duration _primaryCheckInterval = Duration(minutes: 2);
-
-  /// Lecturas seguidas en que el principal debe transmitir para volver a él
-  /// (evita volver durante un reinicio de la señal y tener que salir otra vez).
-  static const int _primaryLiveChecksToReturn = 2;
-
-  Timer? _primaryCheckTimer;
-  int _primaryLiveChecks = 0;
-  bool _primarySlowLogged = false;
-
-  /// Mientras suena un servidor de respaldo, revisa solo la página de estado
-  /// del principal (sin tocar el audio) y vuelve a él cuando confirma que
-  /// transmite.
-  void _startPrimaryChecks() {
-    // En la señal liviana no se vuelve al principal (sacaría al oyente de
-    // ella); la vuelta la decide la prueba de la señal normal.
-    if (_onLight) return;
-    if (_serverIndex == 0 || _streamUrls.isEmpty) {
-      _stopPrimaryChecks();
-      return;
-    }
-    _primaryCheckTimer ??= Timer.periodic(
-      _primaryCheckInterval,
-      (_) => _checkPrimaryServer(),
-    );
-  }
-
-  void _stopPrimaryChecks() {
-    _primaryCheckTimer?.cancel();
-    _primaryCheckTimer = null;
-    _primaryLiveChecks = 0;
-  }
-
-  Future<void> _checkPrimaryServer() async {
-    if (_serverIndex == 0 ||
-        _onLight ||
-        !_userWantsPlayback ||
-        _isPausedForArticle ||
-        _isReconnecting ||
-        _lastPlaybackState != PlaybackState.playing) {
-      if (_serverIndex == 0) _stopPrimaryChecks();
-      return;
-    }
-    final status = await _fetchStatusOf(_streamUrls.first);
-    if (status.state != _ServerState.live) {
-      _primaryLiveChecks = 0;
-      return;
-    }
-    // Además de transmitir, tiene que entregar rápido: un servidor puede
-    // "transmitir" y entregar más lento que el propio audio.
-    final speed = await _measureStream(_streamUrls.first);
-    if (!_fastEnough(speed)) {
-      if (_primaryLiveChecks > 0 || !_primarySlowLogged) {
-        _diag(
-          'El principal transmite, pero entrega lento '
-          '(${speed == null ? 'no alcanzó' : '${speed.$1} kbps'}): '
-          'se sigue en el respaldo',
-        );
-        _primarySlowLogged = true;
-      }
-      _primaryLiveChecks = 0;
-      return;
-    }
-    _primarySlowLogged = false;
-    _primaryLiveChecks++;
-    if (_primaryLiveChecks < _primaryLiveChecksToReturn) return;
-    if (_serverIndex == 0 || _isReconnecting) return;
-    _stopPrimaryChecks();
-    _useServer(0, 'el principal transmite de nuevo');
-    await _refreshConnection();
-  }
+  // No se vuelve al principal en medio de la escucha (cada vuelta es un
+  // salto que el oyente oye, y el respaldo ya suena bien): se vuelve en el
+  // próximo Play o al abrir la app (ver [play]).
 
   /// Usa el servidor [index] desde la próxima conexión.
   void _useServer(int index, String reason) {
@@ -1367,7 +1297,6 @@ class AudioPlayerManager {
       _healthInterval,
       (_) => _checkServerHealth(),
     );
-    _startPrimaryChecks();
     // Conexión lenta: medida del internet en la liviana y vigilancia de la
     // reserva en la normal (cada una revisa si le toca).
     _probeTimer ??= Timer.periodic(_probeInterval, (_) => _probeNormal());
@@ -1376,7 +1305,6 @@ class AudioPlayerManager {
 
   void _stopHealthChecks() {
     _stopWebTitles();
-    _stopPrimaryChecks();
     _healthTimer?.cancel();
     _healthTimer = null;
     _probeTimer?.cancel();
@@ -1535,7 +1463,11 @@ class AudioPlayerManager {
         // ¿El servidor o la conexión? Si otro servidor llega rápido, el
         // lento es este servidor: se cambia, sin culpar al internet.
         final other = await _fasterOtherServer();
-        if (other != null) {
+        if (_outageStart == null ||
+            _lastPlaybackState == PlaybackState.playing) {
+          // Mientras se medía, la radio volvió a sonar: no se toca nada
+          // (cambiar de servidor ahora sería otro corte).
+        } else if (other != null) {
           _useServer(other, 'el servidor entrega lento');
           cause = _OutageCause.unknown;
         } else {
@@ -1823,7 +1755,6 @@ class AudioPlayerManager {
     _connectedStreamStart = null;
     _stationIsFresh = false;
     _streamHasTitles = false;
-    _stopPrimaryChecks();
     _diag('Señal liviana: se usa $url');
     _slowModeController.add(true);
     _probeHistory.clear();
@@ -2791,6 +2722,12 @@ class AudioPlayerManager {
       _log(
         '[AudioPlayerManager] ▶️ Iniciando reproducción con buffer inteligente...',
       );
+
+      // Cada Play empieza por el servidor principal (el orden de Firebase):
+      // la vuelta desde un respaldo se hace aquí, no en medio de la escucha.
+      if (_serverIndex != 0 && _streamUrls.isNotEmpty && !_onLight) {
+        _useServer(0, 'Play: se empieza por el principal');
+      }
 
       // Después de una pausa o de una falla, conexión nueva al stream.
       if (!_stationIsFresh) {
