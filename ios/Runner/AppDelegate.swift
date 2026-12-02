@@ -5,6 +5,16 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  /// Tiempo extra en segundo plano mientras la radio reconecta (ver
+  /// "beginReconnectTask").
+  private var reconnectTask: UIBackgroundTaskIdentifier = .invalid
+
+  private func endReconnectTask() {
+    guard reconnectTask != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(reconnectTask)
+    reconnectTask = .invalid
+  }
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -37,6 +47,24 @@ import UIKit
       if call.method == "isOtherAudioPlaying" {
         let session = AVAudioSession.sharedInstance()
         result(session.isOtherAudioPlaying || session.secondaryAudioShouldBeSilencedHint)
+        return
+      }
+      // Mientras la radio reconecta sin sonar, iOS suspende la app en segundo
+      // plano y los reintentos no corren (1-dic-2026: 4,5 min de silencio tras
+      // una llamada). Se pide tiempo extra (~30 s) para que la reconexión
+      // alcance a funcionar; se suelta al sonar o al pausar.
+      if call.method == "beginReconnectTask" {
+        if self.reconnectTask == .invalid {
+          self.reconnectTask = UIApplication.shared.beginBackgroundTask(withName: "reconexion") {
+            self.endReconnectTask()
+          }
+        }
+        result(nil)
+        return
+      }
+      if call.method == "endReconnectTask" {
+        self.endReconnectTask()
+        result(nil)
         return
       }
       guard call.method == "setExclusivePlayback" else {

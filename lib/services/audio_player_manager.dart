@@ -895,6 +895,32 @@ class AudioPlayerManager {
   /// Restaura la sesión de audio exclusiva en iOS para que aparezcan los
   /// controles en la pantalla de bloqueo y el Centro de control.
   /// No hace nada en Android.
+  /// iOS: mientras reconecta sin sonar, pide tiempo extra en segundo plano
+  /// para que los reintentos corran (si no, iOS suspende la app y la radio
+  /// queda en silencio hasta que el oyente la abre). En Android no hace nada.
+  void _holdBackground() {
+    if (!Platform.isIOS) return;
+    _audioSessionChannel
+        .invokeMethod('beginReconnectTask')
+        .catchError((Object e) => _log('[AudioPlayerManager] ⚠️ $e'));
+  }
+
+  void _releaseBackground() {
+    if (!Platform.isIOS) return;
+    _audioSessionChannel
+        .invokeMethod('endReconnectTask')
+        .catchError((Object e) => _log('[AudioPlayerManager] ⚠️ $e'));
+  }
+
+  /// La app acaba de salir de una suspensión de iOS: las medidas y las
+  /// esperas de ese momento no dicen nada de la conexión.
+  DateTime? _resumedFromSuspensionAt;
+  bool get _justResumed {
+    final at = _resumedFromSuspensionAt;
+    return at != null &&
+        DateTime.now().difference(at) < const Duration(seconds: 30);
+  }
+
   Future<void> restoreExclusiveAudioSession() async {
     if (!Platform.isIOS) return;
     try {
@@ -1458,6 +1484,7 @@ class AudioPlayerManager {
           _outageStart != null &&
           _lastNetwork != _noNetwork &&
           !_networkChangedSince(DateTime.now()) &&
+          !_justResumed &&
           !_onLight &&
           !_slowMode) {
         // ¿El servidor o la conexión? Si otro servidor llega rápido, el
@@ -1577,6 +1604,7 @@ class AudioPlayerManager {
 
   /// Termina el modo de falla larga (la radio sonó, o el usuario pausó).
   void _endOutage() {
+    _releaseBackground();
     _outageStart = null;
     _triedServers.clear();
     _cause = _OutageCause.unknown;
@@ -1692,7 +1720,7 @@ class AudioPlayerManager {
   /// el lento es este servidor y se cambia a ese otro (calidad normal, sin
   /// aviso de internet lento). Si no, modo conexión lenta.
   Future<void> _serverOrConnection(String reason) async {
-    if (_slowMode || _onLight || _checkingServer) return;
+    if (_slowMode || _onLight || _checkingServer || _justResumed) return;
     _checkingServer = true;
     final other = await _fasterOtherServer();
     _checkingServer = false;
@@ -2222,6 +2250,7 @@ class AudioPlayerManager {
   /// Maneja la lógica de reconexión con inteligencia
   void _handleReconnection() {
     // No reconectar si está pausado para artículo
+    if (!_isPausedForArticle && _userWantsPlayback) _holdBackground();
     if (_isPausedForArticle) {
       _log(
         '[AudioPlayerManager] ℹ️ Ignorando reconexión - pausado para artículo',
@@ -2396,6 +2425,12 @@ class AudioPlayerManager {
         return;
       }
       if (!_isReconnecting) return;
+      // Si el intento "duró" mucho más de lo previsto, iOS suspendió la app.
+      final took = DateTime.now().difference(_attemptStartedAt);
+      if (took > _playTimeout * 3) {
+        _resumedFromSuspensionAt = DateTime.now();
+        _diag('La app estuvo suspendida por el sistema ${took.inSeconds} s');
+      }
       _log('[AudioPlayerManager] ⏱️ El intento no logró sonar a tiempo');
       _diag(
         'Intento $_reconnectAttempts sin audio tras '
@@ -2767,6 +2802,7 @@ class AudioPlayerManager {
 
       _log('[AudioPlayerManager] ⏸️ Pausando reproducción...');
       _diag('Pausa');
+      _releaseBackground();
       _exitSlowMode('pausa');
       _userWantsPlayback = false;
       _resumeAfterInterruption = false;
