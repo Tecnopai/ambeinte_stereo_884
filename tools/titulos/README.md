@@ -50,6 +50,31 @@ dirección web propia. No usa lecturas de Firebase.
   encender el AutoDJ, cambiar de servidor o cuando el proveedor lo habilite.
 - Revisa la configuración al arrancar (clave inválida, sin destinos).
 - Si la carpeta compartida de SARA no está disponible, avisa y sigue.
+- Reemplazos (`$REEMPLAZOS`): si el título contiene la palabra de la
+  izquierda (palabra completa, sin importar mayúsculas), se cambia todo el
+  título por el texto de la derecha. **Gana la primera que coincida:** las
+  más específicas van antes ("GLOSA 4 OFF" antes de "GLOSA"). Ojo con las
+  palabras comunes ("REFUGIO", "FONDO", "EN LA NOCHE"): también cambian el
+  título de una canción que las tenga en el nombre.
+
+## Transmisión en vivo (sin tocar el script)
+
+Para una transmisión en vivo con SARA sonando por debajo (ej. domingos desde
+el Auditorio Central), copiar al escritorio del computador de emisión
+`empezar_en_vivo.bat` y `terminar_en_vivo.bat`:
+
+1. Al empezar la transmisión: doble clic en **empezar_en_vivo**. En unos
+   segundos el título en la app, la web y los servidores dice "En Vivo Desde
+   El Auditorio Central PAI".
+2. Al terminar: doble clic en **terminar_en_vivo**. Vuelven los títulos de
+   SARA.
+
+Funciona con el archivo `\\MASTERN-PC\Compartido\EN_VIVO.txt`: mientras
+exista, su texto es el título (sin reemplazos). Si nadie lo termina, a las
+3 horas de creado se ignora solo (`$HORAS_MAX_EN_VIVO`). Para otro evento,
+cambiar `TEXTO` en `empezar_en_vivo.bat`, o después de empezar editar
+`EN_VIVO.txt` con el Bloc de notas (ahí sí se pueden usar tildes; editarlo
+vuelve a contar las 3 horas).
 
 ## Aviso de silencio
 

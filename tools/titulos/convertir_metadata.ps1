@@ -55,12 +55,22 @@ $REENVIO_ICECAST    = 60    # se reenvia por si la fuente se reconecta y lo pier
 
 $PAUSA_TRAS_FALLOS  = 5     # minutos de pausa de un destino tras 3 fallos seguidos
 
+# --- Transmision en vivo (ej. domingos desde el auditorio) ---
+# Mientras exista este archivo, su texto se envia como titulo en lugar del de
+# SARA (sin reemplazos). Se crea y se borra con empezar_en_vivo.bat y
+# terminar_en_vivo.bat. Si nadie lo borra, pasadas $HORAS_MAX_EN_VIVO horas
+# desde que se creo (o se edito) se ignora y vuelven los titulos de SARA.
+$ARCHIVO_EN_VIVO    = "\\MASTERN-PC\Compartido\EN_VIVO.txt"   # vacio = sin modo en vivo
+$HORAS_MAX_EN_VIVO  = 3
+
 # === REEMPLAZOS ===
 # Si el titulo CONTIENE la palabra de la izquierda (palabra completa, sin importar
 # mayusculas), se reemplaza TODO el titulo por el texto de la derecha.
 # Se revisan en orden: gana la primera que coincida.
+# Las GLOSA con nombre propio van antes de "GLOSA" sola: si no, nunca se usan.
 $REEMPLAZOS = [ordered]@{
     "PDP"               = "Estás Escuchando Punto de Partida"
+    "SIN FIN NOTICIAS"  = "Estás Escuchando Punto de Partida"
     "CUÑA"              = "Espacio Promocional"
     "SEPARADOR"         = "Espacio Promocional"
     "PISADOR"           = "Espacio Promocional"
@@ -71,22 +81,61 @@ $REEMPLAZOS = [ordered]@{
     "Reuniones"         = "Espacio Promocional"
     "IDENTIFICACIÓN"    = "Espacio Promocional"
     "EMPANADAS"         = "Espacio Promocional"
+    "GLOSA LÍNEAS"      = "Estás Escuchando Mi Refugio"
+    "GLOSA PALABRA"     = "Estás Escuchando Mi Refugio"
+    "GLOSA ALABANZA Y ADORACIÓN" = "Estás Escuchando Mi Refugio"
+    "GLOSA 4 OFF"       = "Estás Escuchando En Conexión"
     "GLOSA"             = "Espacio Promocional"
     "INGENIA"           = "Espacio Promocional"
     "SEÑAL"             = "Espacio Promocional"
     "Promocional"       = "Espacio Promocional"
     "ESLOGAN"           = "Espacio Promocional"
     "AMBIENTESTEREO"    = "Espacio Promocional"
+    "Gimnasio"          = "Espacio Promocional"
     "ESTACIÓN MUSICAL"  = "Estás Escuchando Estación Musical"
+    "PISTA - Hermoso Momento" = "Estás Escuchando En Conexión"
     "PISTA"             = "Estación Musical"
     "SONIDOS DEL CIELO" = "Estás Escuchando Sonidos del Cielo"
     "VERDE TIERRA"      = "Verde Tierra"
     "SI ESTE MENSAJE"   = "Palabra de Vida"
     "PALABRA DE VIDA"   = "Palabra de Vida"
     "FONDO REFLEXION"   = "Reflexión"
-    "MI REFUGIO"        = "Mi Refugio"
-    "MUSICA ORACIÓN 02" = "Mi Refugio"
-    "EN LAS TARDES"     = "En las Tardes"
+    "REFUGIO"           = "Estás Escuchando Mi Refugio"
+    "MUSICA ORACIÓN 02" = "Estás Escuchando Mi Refugio"
+    "EN LAS TARDES"     = "Estás Escuchando En las Tardes"
+    "FONDO"             = "Estás Escuchando En Línea"
+    "Tierra Firme"      = "Estás Escuchando Tierra Firme"
+    "Colombia la Nuestra" = "Estás Escuchando Colombia la Nuestra"
+    "FIN DE SEMANA"     = "Estás en Fin de Semana"
+    "PRESENTACION RADIO HITS" = "Estás Escuchando los Radio Hits"
+    "SIN FIN RADIO HITS" = "Estás Escuchando los Radio Hits"
+    "RADIO HIT 15"      = "RADIO HIT 15"
+    "ESTAS ESCUCHANDO LOS RADIO HITS" = "Estás Escuchando los Radio Hits"
+    "RADIO HIT 14"      = "RADIO HIT 14"
+    "RADIO HIT 13"      = "RADIO HIT 13"
+    "RADIO HIT 12"      = "RADIO HIT 12"
+    "NOS VAMOS DE COMPras" = "Nos Vamos de Compras"
+    "RADIO HIT 11"      = "RADIO HIT 11"
+    "RADIO HIT 10"      = "RADIO HIT 10"
+    "RADIO HIT 9"       = "RADIO HIT 9"
+    "RADIO HIT 8"       = "RADIO HIT 8"
+    "RADIO HIT 7"       = "RADIO HIT 7"
+    "RADIO HIT 6"       = "RADIO HIT 6"
+    "RADIO HIT 5"       = "RADIO HIT 5"
+    "RADIO HIT 4"       = "RADIO HIT 4"
+    "RADIO HIT 3"       = "RADIO HIT 3"
+    "RADIO HIT 2"       = "RADIO HIT 2"
+    "RESUMEN RH"        = "Resumen los Radio Hits"
+    "LA MEJOR DE LA SEMANA" = "LA MEJOR DE LA SEMANA"
+    "RADIO HIT 1"       = "RADIO HIT 1"
+    "ID NAVIDAD"        = "Espacio Promocional"
+    "EN LA NOCHE"       = "En la Noche"
+    "HIMNO DE COLOMBIA" = "Himno de Colombia"
+    "EN LA MAÑANA"      = "En la Mañana"
+    "PRESENTACIÓN ESTACIÓN MUSICAL" = "Estás Escuchando Estación Musical"
+    "PRESENTACION CONEXION" = "Estás Escuchando En Conexión"
+    "IDENTIFICACION Navidad  Media Hora" = "Espacio Promocional"
+    "Al que Cree Todo le Es Posible" = "Estás Escuchando Al que Cree Todo le Es Posible"
 }
 
 # === CARGAR CLAVES (config.ps1) ===
@@ -316,6 +365,7 @@ if ($medirSilencio -and -not (Get-Command $FFMPEG -ErrorAction SilentlyContinue)
 }
 Write-Host ("Silencio:         " + $(if ($medirSilencio) { "se mide cada $INTERVALO_MEDICION s ($SEGUNDOS_MUESTRA s de audio)" } else { "desactivado" }))
 Write-Host "Reemplazos:       $($REEMPLAZOS.Count) reglas"
+Write-Host ("En vivo:          " + $(if ($ARCHIVO_EN_VIVO) { "$ARCHIVO_EN_VIVO (maximo $HORAS_MAX_EN_VIVO h)" } else { "desactivado" }))
 Write-Host "Retardo de envio: $RETARDO_ENVIO s"
 Write-Host "Ctrl+C para detener"
 Write-Host "-------------------------------------------------------------" -ForegroundColor Gray
@@ -324,6 +374,8 @@ Write-Host "-------------------------------------------------------------" -Fore
 $ultimoContenido = ""
 $pendientes      = New-Object System.Collections.Generic.List[object]   # titulos esperando su retardo
 $archivoFallando = $false
+$enVivo          = $false   # se esta enviando el texto de EN_VIVO.txt
+$enVivoVencido   = $false   # ya se aviso que EN_VIVO.txt esta vencido
 
 # Web: solo importa el titulo mas reciente; si falla se reintenta cada vez mas espaciado.
 $webPendiente    = $null
@@ -368,21 +420,45 @@ try {
         Start-Sleep -Seconds $INTERVALO_SEGUNDOS
         $ahora = Get-Date
 
+        # 0) Transmision en vivo: si existe EN_VIVO.txt (y no esta vencido), manda su texto
+        $textoEnVivo = $null
+        if ($ARCHIVO_EN_VIVO) {
+            try {
+                $infoEnVivo = Get-Item -LiteralPath $ARCHIVO_EN_VIVO -ErrorAction Stop
+                if (($ahora - $infoEnVivo.LastWriteTime).TotalHours -lt $HORAS_MAX_EN_VIVO) {
+                    $textoEnVivo = Leer-ArchivoRespetandoTildes -ruta $ARCHIVO_EN_VIVO
+                } elseif (-not $enVivoVencido) {
+                    Log "AVISO: $ARCHIVO_EN_VIVO lleva mas de $HORAS_MAX_EN_VIVO h; se ignora y vuelven los titulos de SARA (borrarlo con terminar_en_vivo.bat)" 'DarkYellow'
+                    $enVivoVencido = $true
+                }
+            } catch { $enVivoVencido = $false }   # no existe: modo normal
+        }
+        if ([bool]$textoEnVivo -ne $enVivo) {
+            $enVivo = [bool]$textoEnVivo
+            if ($enVivo) { Log "EN VIVO: se envia el texto de $ARCHIVO_EN_VIVO" 'Green' }
+            else { Log "Fin del modo en vivo: vuelven los titulos de SARA" 'Green' }
+        }
+
         # 1) Detectar titulo nuevo
         $contenido = $null
-        try {
-            $contenido = Leer-ArchivoRespetandoTildes -ruta $ARCHIVO_ORIGINAL
-            if ($archivoFallando) { Log "El archivo de SARA vuelve a estar disponible" 'Green'; $archivoFallando = $false }
-        } catch {
-            if (-not $archivoFallando) {
-                Log "AVISO: no se puede leer $ARCHIVO_ORIGINAL ($($_.Exception.Message)). Se sigue intentando." 'DarkYellow'
-                $archivoFallando = $true
+        if ($enVivo) {
+            $contenido = $textoEnVivo
+        } else {
+            try {
+                $contenido = Leer-ArchivoRespetandoTildes -ruta $ARCHIVO_ORIGINAL
+                if ($archivoFallando) { Log "El archivo de SARA vuelve a estar disponible" 'Green'; $archivoFallando = $false }
+            } catch {
+                if (-not $archivoFallando) {
+                    Log "AVISO: no se puede leer $ARCHIVO_ORIGINAL ($($_.Exception.Message)). Se sigue intentando." 'DarkYellow'
+                    $archivoFallando = $true
+                }
             }
         }
 
-        if ($contenido -and $contenido -ne $ultimoContenido) {
-            $ultimoContenido = $contenido
-            $titulo = Aplicar-Reemplazos -texto $contenido
+        $claveContenido = if ($enVivo) { "EN VIVO|$contenido" } else { $contenido }
+        if ($contenido -and $claveContenido -ne $ultimoContenido) {
+            $ultimoContenido = $claveContenido
+            $titulo = if ($enVivo) { $contenido } else { Aplicar-Reemplazos -texto $contenido }
             Write-Host ""
             Log "Titulo detectado: '$contenido'" 'Yellow'
             if ($titulo -ne $contenido) { Log "  -> reemplazado por: '$titulo'" 'Magenta' }
